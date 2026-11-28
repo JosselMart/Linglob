@@ -1,0 +1,49 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Comprueba que el usuario haya iniciado sesión en Firebase Auth
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Comprueba que el usuario conectado sea el dueño exacto de ese documento
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Perfiles de usuario ("users/{uid}") y su progreso ("users/{uid}/progress/{courseId}")
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /progress/{courseId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // Foros de la comunidad y sus publicaciones
+    match /forums/{forumId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+                    && request.resource.data.createdByUid == request.auth.uid;
+      allow update: if isSignedIn();
+
+      match /posts/{postId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn()
+                      && request.resource.data.authorUid == request.auth.uid;
+        allow delete: if isSignedIn()
+                      && resource.data.authorUid == request.auth.uid;
+      }
+    }
+
+    // Tickets enviados desde la pantalla de Soporte
+    match /support_tickets/{ticketId} {
+      allow create: if isSignedIn()
+                    && request.resource.data.userId == request.auth.uid;
+      allow read: if isSignedIn()
+                  && resource.data.userId == request.auth.uid;
+    }
+  }
+}
