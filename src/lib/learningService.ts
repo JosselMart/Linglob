@@ -7,7 +7,13 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { Course, CourseProgress, UserProfile } from '@/types/linglob';
+import {
+  Course,
+  CourseProgress,
+  LessonResult,
+  PASSING_SCORE_PERCENT,
+  UserProfile,
+} from '@/types/linglob';
 
 /**
  * Obtiene la fecha local en formato "YYYY-MM-DD" (evita errores de zona horaria UTC).
@@ -44,15 +50,51 @@ function calculateNextStreak(
 
   const diff = getDayDifference(lastActivityDate, todayKey);
   if (diff <= 0) {
-    // Ya estudió hoy: mantiene su racha actual sin duplicar
     return Math.max(1, currentStreak);
   }
   if (diff === 1) {
-    // Estudió ayer y vuelve hoy: suma +1 día a la racha
     return currentStreak + 1;
   }
-  // Pasaron más de 1 día sin estudiar: reinicia la racha en 1
   return 1;
+}
+
+/**
+ * Calcula el promedio de calificaciones (bestScore) registradas en un curso.
+ */
+function calculateCourseAverageScore(
+  lessonResults: Record<string, LessonResult>
+): number {
+  const entries = Object.values(lessonResults);
+  if (entries.length === 0) return 0;
+
+  const total = entries.reduce((sum, item) => sum + item.bestScore, 0);
+  return Math.round(total / entries.length);
+}
+
+/**
+ * Determina si una lección está desbloqueada para el estudiante.
+ * Regla secuencial:
+ * - La Lección 1 siempre está desbloqueada.
+ * - Cualquier lección posterior requiere haber aprobado la lección inmediatamente anterior.
+ */
+export function isLessonUnlocked(
+  course: Course,
+  lessonId: string,
+  progress: CourseProgress | null | undefined
+): boolean {
+  const sortedLessons = [...course.lessons].sort((a, b) => a.order - b.order);
+  const index = sortedLessons.findIndex((lesson) => lesson.id === lessonId);
+
+  if (index <= 0) {
+    return true;
+  }
+
+  const completedIds = progress?.completedLessonIds ?? [];
+  const previousLesson = sortedLessons[index - 1];
+
+  return (
+    completedIds.includes(lessonId) || completedIds.includes(previousLesson.id)
+  );
 }
 
 /**
@@ -94,7 +136,6 @@ export async function enrollInCourse(uid: string, courseId: string): Promise<voi
   const progressRef = doc(db, 'users', uid, 'progress', courseId);
   const nowIso = new Date().toISOString();
 
-  // 1. Agrega el ID del curso a courseIds sin duplicarlo
   await setDoc(
     userRef,
     {
@@ -104,12 +145,13 @@ export async function enrollInCourse(uid: string, courseId: string): Promise<voi
     { merge: true }
   );
 
-  // 2. Crea el documento de progreso en 0% solo si aún no existe
   const progressSnap = await getDoc(progressRef);
   if (!progressSnap.exists()) {
     const initialProgress: CourseProgress = {
       courseId,
       completedLessonIds: [],
+      lessonResults: {},
+      averageScore: 0,
       progressPercent: 0,
       status: 'in_progress',
       updatedAt: nowIso,
@@ -119,21 +161,31 @@ export async function enrollInCourse(uid: string, courseId: string): Promise<voi
   }
 }
 
+export interface SubmitLessonAttemptResult {
+  progress: CourseProgress;
+  lessonResult: LessonResult;
+  passedNow: boolean;
+  newlyCompleted: boolean;
+}
+
 /**
- * Marca una lección como completada en Firestore, recalcula el porcentaje,
- * cierra el curso como "completed" al llegar al 100% y actualiza la racha diaria.
+ * Registra el intento real de una lección con su calificación (0-100).
+ * - Valida que la lección esté desbloqueada (secuencia obligatoria).
+ * - Guarda intentos, última nota y mejor nota en Firestore aunque no apruebe.
+ * - Solo marca la lección como completada, desbloquea la siguiente y suma racha si alcanza >= 70%.
  */
-export async function completeLessonWithStreak(
+export async function submitLessonAttempt(
   uid: string,
   course: Course,
-  lessonId: string
-): Promise<CourseProgress> {
+  lessonId: string,
+  rawScorePercent: number
+): Promise<SubmitLessonAttemptResult> {
+  const scorePercent = Math.max(0, Math.min(100, Math.round(rawScorePercent)));
   const userRef = doc(db, 'users', uid);
   const progressRef = doc(db, 'users', uid, 'progress', course.id);
   const nowIso = new Date().toISOString();
   const todayKey = getLocalDateKey();
 
-  // Aseguramos inscripción previa
   await enrollInCourse(uid, course.id);
 
   const [userSnap, progressSnap] = await Promise.all([
@@ -142,33 +194,72 @@ export async function completeLessonWithStreak(
   ]);
 
   const userData = (userSnap.data() ?? {}) as Partial<UserProfile>;
-  const existingProgress = progressSnap.exists()
+  const existingProgress: CourseProgress = progressSnap.exists()
     ? (progressSnap.data() as CourseProgress)
     : {
         courseId: course.id,
         completedLessonIds: [],
+        lessonResults: {},
+        averageScore: 0,
         progressPercent: 0,
-        status: 'in_progress' as const,
+        status: 'in_progress',
         updatedAt: nowIso,
         completedAt: null,
       };
 
-  const alreadyCompleted = existingProgress.completedLessonIds.includes(lessonId);
-  const nextCompletedLessonIds = alreadyCompleted
-    ? existingProgress.completedLessonIds
-    : [...existingProgress.completedLessonIds, lessonId];
+  // Candado de seguridad: impide saltar lecciones sin haber aprobado la anterior
+  if (!isLessonUnlocked(course, lessonId, existingProgress)) {
+    throw new Error(
+      'Debes aprobar la lección anterior con al menos 70% antes de completar esta lección.'
+    );
+  }
+
+  const existingResults = existingProgress.lessonResults ?? {};
+  const previousLessonResult = existingResults[lessonId];
+  const wasAlreadyCompleted =
+    existingProgress.completedLessonIds.includes(lessonId);
+
+  const passedThisAttempt = scorePercent >= PASSING_SCORE_PERCENT;
+  const isNowPassed = Boolean(previousLessonResult?.passed || wasAlreadyCompleted || passedThisAttempt);
+
+  const updatedLessonResult: LessonResult = {
+    lessonId,
+    bestScore: Math.max(previousLessonResult?.bestScore ?? 0, scorePercent),
+    lastScore: scorePercent,
+    attempts: (previousLessonResult?.attempts ?? 0) + 1,
+    passed: isNowPassed,
+    lastAttemptAt: nowIso,
+    passedAt:
+      previousLessonResult?.passedAt ?? (isNowPassed ? nowIso : null),
+  };
+
+  const nextLessonResults: Record<string, LessonResult> = {
+    ...existingResults,
+    [lessonId]: updatedLessonResult,
+  };
+
+  const nextCompletedLessonIds =
+    isNowPassed && !wasAlreadyCompleted
+      ? [...existingProgress.completedLessonIds, lessonId]
+      : existingProgress.completedLessonIds;
 
   const totalLessons = course.lessons.length;
   const nextPercent =
     totalLessons > 0
-      ? Math.min(100, Math.round((nextCompletedLessonIds.length / totalLessons) * 100))
+      ? Math.min(
+          100,
+          Math.round((nextCompletedLessonIds.length / totalLessons) * 100)
+        )
       : 100;
 
-  const isCourseCompleted = nextCompletedLessonIds.length >= totalLessons;
+  const isCourseCompleted =
+    totalLessons > 0 && nextCompletedLessonIds.length >= totalLessons;
 
   const updatedProgress: CourseProgress = {
     courseId: course.id,
     completedLessonIds: nextCompletedLessonIds,
+    lessonResults: nextLessonResults,
+    averageScore: calculateCourseAverageScore(nextLessonResults),
     progressPercent: nextPercent,
     status: isCourseCompleted ? 'completed' : 'in_progress',
     updatedAt: nowIso,
@@ -177,34 +268,51 @@ export async function completeLessonWithStreak(
       : null,
   };
 
-  // Calculamos la racha diaria y el total de lecciones completadas del usuario
-  const nextStreak = calculateNextStreak(
-    typeof userData.streakDays === 'number' ? userData.streakDays : 0,
-    userData.lastActivityDate ?? null,
-    todayKey
-  );
-
+  // Si aprobó esta lección (aunque fuera repaso), actualizamos su racha diaria
+  const newlyCompleted = isNowPassed && !wasAlreadyCompleted;
   const currentTotalLessons =
     typeof userData.completedLessonsCount === 'number'
       ? userData.completedLessonsCount
       : 0;
-  const nextTotalLessons = alreadyCompleted
-    ? currentTotalLessons
-    : currentTotalLessons + 1;
+
+  const userUpdates: Record<string, unknown> = {
+    updatedAt: nowIso,
+  };
+
+  if (passedThisAttempt) {
+    userUpdates.streakDays = calculateNextStreak(
+      typeof userData.streakDays === 'number' ? userData.streakDays : 0,
+      userData.lastActivityDate ?? null,
+      todayKey
+    );
+    userUpdates.lastActivityDate = todayKey;
+  }
+
+  if (newlyCompleted) {
+    userUpdates.completedLessonsCount = currentTotalLessons + 1;
+  }
 
   await Promise.all([
     setDoc(progressRef, updatedProgress),
-    setDoc(
-      userRef,
-      {
-        streakDays: nextStreak,
-        lastActivityDate: todayKey,
-        completedLessonsCount: nextTotalLessons,
-        updatedAt: nowIso,
-      },
-      { merge: true }
-    ),
+    setDoc(userRef, userUpdates, { merge: true }),
   ]);
 
-  return updatedProgress;
+  return {
+    progress: updatedProgress,
+    lessonResult: updatedLessonResult,
+    passedNow: passedThisAttempt,
+    newlyCompleted,
+  };
+}
+
+/**
+ * Mantiene compatibilidad temporal con la vista actual hasta actualizar el reproductor en el Paso 3.
+ */
+export async function completeLessonWithStreak(
+  uid: string,
+  course: Course,
+  lessonId: string
+): Promise<CourseProgress> {
+  const result = await submitLessonAttempt(uid, course, lessonId, 100);
+  return result.progress;
 }

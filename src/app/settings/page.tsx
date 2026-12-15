@@ -160,15 +160,15 @@ export default function SettingsPage() {
   return (
     <DashboardShell>
       <div className="max-w-3xl space-y-6">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-xl bg-[#6495ED]/15 text-[#6495ED] flex items-center justify-center shrink-0">
+        <div className="flex items-start gap-3.5">
+          <div className="w-12 h-12 rounded-xl bg-[#0F172A] text-white flex items-center justify-center shrink-0">
             <Settings className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
               {t.title}
             </h1>
-            <p className="text-slate-500 mt-1 text-sm sm:text-base">
+            <p className="text-slate-600 mt-1 text-[15px] sm:text-base">
               {t.subtitle}
             </p>
           </div>
@@ -177,33 +177,37 @@ export default function SettingsPage() {
         {/* Preferencias */}
         <form
           onSubmit={handleSave}
-          className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4"
+          className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-xs space-y-5"
         >
-          <h2 className="text-lg font-bold text-slate-900">
+          <h2 className="text-xl font-bold text-slate-900">
             {t.accountTitle}
           </h2>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label
+              htmlFor="settings-nickname"
+              className="block text-sm font-semibold text-slate-800"
+            >
               {t.nicknameLabel}
             </label>
             <input
+              id="settings-nickname"
               type="text"
               required
               minLength={2}
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
               placeholder={t.nicknamePlaceholder}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#6495ED]"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-sm font-semibold text-slate-800">
               {t.emailLabel}
             </label>
-            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-500">
-              <Mail className="w-4 h-4 shrink-0" />
+            <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base text-slate-600">
+              <Mail className="w-4 h-4 shrink-0 text-slate-500" />
               <span className="truncate">
                 {profile?.email || firebaseUser?.email}
               </span>
@@ -211,15 +215,19 @@ export default function SettingsPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label
+              htmlFor="settings-locale"
+              className="block text-sm font-semibold text-slate-800"
+            >
               {t.languageLabel}
             </label>
             <select
+              id="settings-locale"
               value={selectedLocale}
               onChange={(e) =>
                 setSelectedLocale(e.target.value as SupportedLocale)
               }
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#6495ED]"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
             >
               <option value="es">Español</option>
               <option value="en">English</option>
@@ -227,14 +235,14 @@ export default function SettingsPage() {
           </div>
 
           {errorMsg && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+            <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-sm font-medium text-red-700 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {saveSuccess && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 flex items-center gap-2">
+            <div className="px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-700 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{saveSuccess}</span>
             </div>
@@ -243,7 +251,7 @@ export default function SettingsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="rounded-xl bg-[#6495ED] hover:bg-blue-600 disabled:opacity-50 text-white font-semibold py-2.5 px-5 text-sm inline-flex items-center gap-2 transition cursor-pointer"
+            className="rounded-lg bg-[#0F172A] hover:bg-slate-800 disabled:opacity-50 text-white font-semibold py-2.5 px-5 text-[15px] inline-flex items-center gap-2 transition cursor-pointer"
           >
             {saving ? (
               <>
@@ -260,12 +268,12 @@ export default function SettingsPage() {
         </form>
 
         {/* Seguridad */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
-          <h2 className="text-lg font-bold text-slate-900">
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-xs space-y-4">
+          <h2 className="text-xl font-bold text-slate-900">
             {t.securityTitle}
           </h2>
 
-          <p className="text-xs sm:text-sm text-slate-600">
+          <p className="text-[15px] text-slate-700">
             {t.providerLabel}:{' '}
             <span className="font-semibold text-slate-900">
               {isGoogleUser ? t.googleProvider : t.emailProvider}
@@ -273,38 +281,38 @@ export default function SettingsPage() {
           </p>
 
           {isGoogleUser ? (
-            <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <p className="text-[15px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3.5 leading-relaxed">
               {t.googleResetNote}
             </p>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <button
                 type="button"
                 onClick={handlePasswordReset}
                 disabled={sendingReset}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-[15px] font-semibold text-slate-800 hover:bg-slate-50 transition cursor-pointer"
               >
                 {sendingReset ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <KeyRound className="w-4 h-4 text-[#6495ED]" />
+                  <KeyRound className="w-4 h-4 text-[#1D4ED8]" />
                 )}
                 <span>{t.resetBtn}</span>
               </button>
 
               {resetMessage && (
-                <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-2.5">
+                <p className="text-sm font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3">
                   {resetMessage}
                 </p>
               )}
             </div>
           )}
 
-          <div className="pt-3 border-t border-slate-100">
+          <div className="pt-4 border-t border-slate-200">
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-red-50/60 px-4 py-2 text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-100 transition cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-[15px] font-semibold text-red-700 hover:bg-red-100 transition cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span>{t.logoutBtn}</span>

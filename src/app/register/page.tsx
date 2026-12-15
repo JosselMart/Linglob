@@ -9,7 +9,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Eye, EyeOff } from 'lucide-react';
 import { auth, db, googleProvider } from '@/lib/firebase';
 import { syncUserProfile } from '@/lib/userProfile';
 import { useAuth } from '@/context/AuthContext';
@@ -22,6 +22,7 @@ export default function RegisterPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -127,19 +128,19 @@ export default function RegisterPage() {
 
   return (
     <AuthShell>
-      <div className="mb-5">
-        <h1 className="text-[22px] font-bold tracking-tight text-slate-900">
-          {isEs ? 'Crear Cuenta' : 'Create Account'}
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          {isEs ? 'Crear cuenta' : 'Create account'}
         </h1>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1.5 text-[15px] text-slate-600">
           {isEs
-            ? 'Ingresa tu información para crear una cuenta'
-            : 'Enter your information to create an account'}
+            ? 'Regístrate para guardar tu avance, calificaciones y rachas.'
+            : 'Sign up to save your progress, scores, and learning streaks.'}
         </p>
       </div>
 
       {errorMessage && (
-        <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+        <div className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
           {errorMessage}
         </div>
       )}
@@ -148,7 +149,7 @@ export default function RegisterPage() {
         <div>
           <label
             htmlFor="fullName"
-            className="block text-xs font-medium text-slate-700 mb-1.5"
+            className="block text-sm font-semibold text-slate-800 mb-1.5"
           >
             {isEs ? 'Nombre completo' : 'Full name'}
           </label>
@@ -157,17 +158,17 @@ export default function RegisterPage() {
             type="text"
             required
             autoComplete="name"
-            placeholder="Ej: Juan Pérez"
+            placeholder="Ej: Ana Sofía Martínez"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#6495ED] focus:outline-none focus:ring-2 focus:ring-[#6495ED]/20"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
           />
         </div>
 
         <div>
           <label
             htmlFor="registerEmail"
-            className="block text-xs font-medium text-slate-700 mb-1.5"
+            className="block text-sm font-semibold text-slate-800 mb-1.5"
           >
             {isEs ? 'Correo electrónico' : 'Email'}
           </label>
@@ -176,49 +177,75 @@ export default function RegisterPage() {
             type="email"
             required
             autoComplete="email"
-            placeholder="correo@ejemplo.com"
+            placeholder="nombre@correo.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#6495ED] focus:outline-none focus:ring-2 focus:ring-[#6495ED]/20"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
           />
         </div>
 
         <div>
           <label
             htmlFor="registerPassword"
-            className="block text-xs font-medium text-slate-700 mb-1.5"
+            className="block text-sm font-semibold text-slate-800 mb-1.5"
           >
             {isEs ? 'Contraseña' : 'Password'}
           </label>
-          <input
-            id="registerPassword"
-            type="password"
-            required
-            minLength={6}
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#6495ED] focus:outline-none focus:ring-2 focus:ring-[#6495ED]/20"
-          />
+          <div className="relative">
+            <input
+              id="registerPassword"
+              type={showPassword ? 'text' : 'password'}
+              required
+              minLength={6}
+              autoComplete="new-password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white pl-3.5 pr-11 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={
+                showPassword
+                  ? isEs
+                    ? 'Ocultar contraseña'
+                    : 'Hide password'
+                  : isEs
+                    ? 'Mostrar contraseña'
+                    : 'Show password'
+              }
+              className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-800 cursor-pointer"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+          <p className="mt-1.5 text-xs text-slate-500">
+            {isEs ? 'Mínimo 6 caracteres.' : 'Minimum 6 characters.'}
+          </p>
         </div>
 
         <button
           type="submit"
           disabled={submitting || googleLoading}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-[#6495ED] py-2.5 text-sm font-medium text-white hover:bg-[#5282dc] disabled:opacity-60 transition cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F172A] py-3 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition cursor-pointer"
         >
           {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-          {isEs ? 'Crear una cuenta' : 'Create account'}
+          {isEs ? 'Crear cuenta' : 'Create account'}
         </button>
       </form>
 
       {/* Separador */}
-      <div className="relative my-5">
+      <div className="relative my-6">
         <div className="absolute inset-0 flex items-center">
           <span className="w-full border-t border-slate-200" />
         </div>
-        <div className="relative flex justify-center text-[10px] uppercase tracking-wider">
-          <span className="bg-white px-2.5 text-slate-400">
+        <div className="relative flex justify-center text-xs font-medium uppercase tracking-wider">
+          <span className="bg-white px-3 text-slate-500">
             {isEs ? 'O continuar con' : 'Or continue with'}
           </span>
         </div>
@@ -228,12 +255,12 @@ export default function RegisterPage() {
         type="button"
         onClick={handleGoogleRegister}
         disabled={submitting || googleLoading}
-        className="w-full inline-flex items-center justify-center gap-2.5 rounded-md border border-slate-200 bg-white py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60 transition cursor-pointer"
+        className="w-full inline-flex items-center justify-center gap-2.5 rounded-lg border border-slate-300 bg-white py-3 text-[15px] font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 transition cursor-pointer"
       >
         {googleLoading ? (
           <Loader2 className="h-4 w-4 animate-spin text-slate-500" />
         ) : (
-          <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+          <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
             <path
               fill="#4285F4"
               d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -255,11 +282,11 @@ export default function RegisterPage() {
         {isEs ? 'Registrarse con Google' : 'Sign up with Google'}
       </button>
 
-      <p className="mt-5 text-center text-xs text-slate-600">
+      <p className="mt-6 text-center text-[15px] text-slate-600">
         {isEs ? '¿Ya tienes una cuenta? ' : 'Already have an account? '}
         <Link
           href="/login"
-          className="underline font-medium text-slate-800 hover:text-[#6495ED]"
+          className="font-semibold text-[#1D4ED8] hover:text-blue-800 underline underline-offset-4"
         >
           {isEs ? 'Inicia sesión' : 'Sign in'}
         </Link>

@@ -6,17 +6,16 @@ import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
   ArrowRight,
+  BarChart3,
   BookOpen,
   Check,
   Copy,
+  FileCheck2,
   Loader2,
-  Sparkles,
   Volume2,
-  Wand2,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { DashboardShell } from '@/components/DashboardShell';
-import { SupportedLocale } from '@/types/linglob';
 
 interface AnalysisResult {
   cefrLevel: string;
@@ -37,68 +36,74 @@ interface AnalysisResult {
 
 const COPY = {
   es: {
-    title: 'Análisis con IA',
-    subtitle: 'Obtén feedback instantáneo sobre tu escritura.',
-    submitCardTitle: 'Envía tu texto',
-    textLabel: 'Texto para analizar',
+    sectionTag: 'Diagnóstico Lingüístico',
+    title: 'Evaluación Escrita',
+    subtitle:
+      'Redacta un texto en inglés o francés para obtener revisión gramatical, nivel MCER y recomendación de curso.',
+    submitCardTitle: 'Texto a evaluar',
+    textLabel: 'Redacción del estudiante',
     placeholder:
-      "Escribe o pega tu texto aquí... por ejemplo: 'Yesterday I went to the store and bought some fruits.'",
-    languageLabel: 'Idioma',
-    optionsLabel: 'Opciones de Feedback',
+      "Escribe o pega tu párrafo aquí... por ejemplo: 'Yesterday I went to the university and talked with my classmates.'",
+    languageLabel: 'Idioma del texto',
+    optionsLabel: 'Criterios de revisión',
     grammar: 'Gramática',
     vocabulary: 'Vocabulario',
-    pronunciation: 'Pronunciación',
-    submitBtn: 'Obtener Feedback',
-    analyzingBtn: 'Analizando con IA...',
-    resultsCardTitle: 'Resultados del Feedback',
-    emptyResults: 'Tu feedback aparecerá aquí una vez que envíes tu texto.',
-    levelLabel: 'Nivel estimado',
-    scoreLabel: 'Puntaje',
-    correctedTitle: 'Texto corregido',
+    pronunciation: 'Guía de pronunciación',
+    submitBtn: 'Evaluar texto',
+    analyzingBtn: 'Evaluando redacción...',
+    resultsCardTitle: 'Informe de Evaluación',
+    emptyResults:
+      'El diagnóstico detallado aparecerá aquí una vez que envíes tu texto.',
+    levelLabel: 'Nivel MCER estimado',
+    scoreLabel: 'Calificación',
+    correctedTitle: 'Versión corregida sugerida',
     listen: 'Escuchar',
     copy: 'Copiar',
     copied: 'Copiado',
-    grammarTitle: 'Notas de Gramática',
+    grammarTitle: 'Observaciones de Gramática',
     vocabularyTitle: 'Sugerencias de Vocabulario',
-    pronunciationTitle: 'Guía de Pronunciación',
-    recommendedTitle: 'Curso recomendado para ti',
-    openCourse: 'Ir al curso',
-    selectOneWarning: 'Selecciona al menos una opción de feedback.',
+    pronunciationTitle: 'Notas de Pronunciación',
+    recommendedTitle: 'Curso sugerido según tu nivel',
+    openCourse: 'Ir al curso recomendado',
+    selectOneWarning: 'Selecciona al menos un criterio de revisión.',
   },
   en: {
-    title: 'AI Writing Analysis',
-    subtitle: 'Get instant feedback on your writing.',
-    submitCardTitle: 'Submit your text',
-    textLabel: 'Text to analyze',
+    sectionTag: 'Linguistic Assessment',
+    title: 'Writing Review',
+    subtitle:
+      'Submit a paragraph in English or French to receive grammar feedback, CEFR estimation, and a course recommendation.',
+    submitCardTitle: 'Text for review',
+    textLabel: 'Student composition',
     placeholder:
-      "Write or paste your text here... for example: 'Yesterday I went to the store and bought some fruits.'",
-    languageLabel: 'Language',
-    optionsLabel: 'Feedback Options',
+      "Write or paste your text here... for example: 'Yesterday I went to the university and talked with my classmates.'",
+    languageLabel: 'Target language',
+    optionsLabel: 'Evaluation criteria',
     grammar: 'Grammar',
     vocabulary: 'Vocabulary',
-    pronunciation: 'Pronunciation',
-    submitBtn: 'Get Feedback',
-    analyzingBtn: 'Analyzing with AI...',
-    resultsCardTitle: 'Feedback Results',
-    emptyResults: 'Your feedback will appear here once you submit your text.',
-    levelLabel: 'Estimated level',
+    pronunciation: 'Pronunciation guide',
+    submitBtn: 'Evaluate text',
+    analyzingBtn: 'Evaluating writing...',
+    resultsCardTitle: 'Assessment Report',
+    emptyResults:
+      'Detailed feedback will appear here once you submit your writing.',
+    levelLabel: 'Estimated CEFR',
     scoreLabel: 'Score',
-    correctedTitle: 'Corrected version',
+    correctedTitle: 'Suggested corrected version',
     listen: 'Listen',
     copy: 'Copy',
     copied: 'Copied',
     grammarTitle: 'Grammar Notes',
     vocabularyTitle: 'Vocabulary Suggestions',
-    pronunciationTitle: 'Pronunciation Guide',
-    recommendedTitle: 'Recommended course for you',
-    openCourse: 'Go to course',
-    selectOneWarning: 'Select at least one feedback option.',
+    pronunciationTitle: 'Pronunciation Notes',
+    recommendedTitle: 'Suggested course for your level',
+    openCourse: 'Open recommended course',
+    selectOneWarning: 'Select at least one evaluation criterion.',
   },
 };
 
 export default function AnalysisPage() {
   const router = useRouter();
- const { firebaseUser: user, profile, loading, locale } = useAuth();
+  const { firebaseUser: user, profile, loading, locale } = useAuth();
   const t = COPY[locale];
 
   const [text, setText] = useState('');
@@ -181,35 +186,36 @@ export default function AnalysisPage() {
   if (loading || !user) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+        <Loader2 className="w-8 h-8 animate-spin text-blue-700" />
       </div>
     );
   }
 
   return (
     <DashboardShell>
-      <div className="max-w-6xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900">
-            {t.title}
-          </h1>
-          <p className="text-slate-500 mt-1 text-sm md:text-base">
+      <div className="space-y-6">
+        <div className="border-b border-slate-200 pb-6">
+          <p className="text-sm font-semibold uppercase tracking-wider text-blue-700">
+            {t.sectionTag}
+          </p>
+          <h1 className="text-3xl font-bold text-slate-900 mt-1">{t.title}</h1>
+          <p className="text-base text-slate-600 mt-1 max-w-2xl">
             {t.subtitle}
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-          {/* Tarjeta izquierda: Formulario */}
+          {/* Formulario */}
           <form
             onSubmit={handleAnalyze}
-            className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-5"
+            className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 space-y-5"
           >
             <h2 className="text-xl font-bold text-slate-900">
               {t.submitCardTitle}
             </h2>
 
             <div className="space-y-2">
-              <label className="block text-sm font-semibold text-slate-700">
+              <label className="block text-sm font-bold text-slate-700">
                 {t.textLabel}
               </label>
               <textarea
@@ -218,12 +224,12 @@ export default function AnalysisPage() {
                 onChange={(e) => setText(e.target.value)}
                 placeholder={t.placeholder}
                 required
-                className="w-full rounded-xl border border-slate-200 bg-white p-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
+                className="w-full rounded-xl border border-slate-300 bg-white p-4 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-700 resize-y leading-relaxed"
               />
             </div>
 
             <div className="space-y-2">
-              <label className="block text-sm font-semibold text-slate-700">
+              <label className="block text-sm font-bold text-slate-700">
                 {t.languageLabel}
               </label>
               <select
@@ -231,7 +237,7 @@ export default function AnalysisPage() {
                 onChange={(e) =>
                   setTargetLanguage(e.target.value as 'en' | 'fr')
                 }
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-700"
               >
                 <option value="en">English</option>
                 <option value="fr">Français</option>
@@ -239,36 +245,36 @@ export default function AnalysisPage() {
             </div>
 
             <div className="space-y-2.5">
-              <span className="block text-sm font-semibold text-slate-700">
+              <span className="block text-sm font-bold text-slate-700">
                 {t.optionsLabel}
               </span>
               <div className="flex flex-wrap items-center gap-5">
-                <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-2.5 text-base text-slate-800 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={grammar}
                     onChange={(e) => setGrammar(e.target.checked)}
-                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                    className="w-4 h-4 rounded text-blue-700 focus:ring-blue-700"
                   />
                   <span>{t.grammar}</span>
                 </label>
 
-                <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-2.5 text-base text-slate-800 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={vocabulary}
                     onChange={(e) => setVocabulary(e.target.checked)}
-                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                    className="w-4 h-4 rounded text-blue-700 focus:ring-blue-700"
                   />
                   <span>{t.vocabulary}</span>
                 </label>
 
-                <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-2.5 text-base text-slate-800 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={pronunciation}
                     onChange={(e) => setPronunciation(e.target.checked)}
-                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                    className="w-4 h-4 rounded text-blue-700 focus:ring-blue-700"
                   />
                   <span>{t.pronunciation}</span>
                 </label>
@@ -276,7 +282,7 @@ export default function AnalysisPage() {
             </div>
 
             {errorMsg && (
-              <div className="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+              <div className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{errorMsg}</span>
               </div>
@@ -285,87 +291,99 @@ export default function AnalysisPage() {
             <button
               type="submit"
               disabled={submitting || !text.trim()}
-              className="w-full rounded-xl bg-blue-500 hover:bg-blue-600 disabled:opacity-50 text-white font-semibold py-3 px-4 text-sm inline-flex items-center justify-center gap-2 transition cursor-pointer"
+              className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold py-3.5 px-5 text-base inline-flex items-center justify-center gap-2 transition cursor-pointer"
             >
               {submitting ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-5 h-5 animate-spin" />
                   <span>{t.analyzingBtn}</span>
                 </>
               ) : (
                 <>
-                  <Wand2 className="w-4 h-4" />
+                  <FileCheck2 className="w-5 h-5" />
                   <span>{t.submitBtn}</span>
                 </>
               )}
             </button>
           </form>
 
-          {/* Tarjeta derecha: Resultados */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 min-h-[450px] flex flex-col">
-            <h2 className="text-xl font-bold text-slate-900 mb-4">
+          {/* Informe de evaluación */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 min-h-[480px] flex flex-col">
+            <h2 className="text-xl font-bold text-slate-900 mb-5">
               {t.resultsCardTitle}
             </h2>
 
             {!result ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center text-slate-500 py-14 space-y-3">
-                <Wand2 className="w-9 h-9 text-slate-400" />
-                <p className="text-sm max-w-xs">{t.emptyResults}</p>
+                <BarChart3 className="w-10 h-10 text-slate-300" />
+                <p className="text-base max-w-sm leading-relaxed">
+                  {t.emptyResults}
+                </p>
               </div>
             ) : (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="px-3 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold">
-                    {t.levelLabel}: {result.cefrLevel}
-                  </span>
-                  <span className="px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold">
-                    {t.scoreLabel}: {result.score}/100
-                  </span>
+              <div className="space-y-6">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      {t.levelLabel}
+                    </p>
+                    <p className="text-2xl font-bold text-blue-700 mt-1">
+                      {result.cefrLevel}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      {t.scoreLabel}
+                    </p>
+                    <p className="text-2xl font-bold text-slate-900 mt-1">
+                      {result.score}/100
+                    </p>
+                  </div>
                 </div>
 
-                <p className="text-sm text-slate-700 leading-relaxed">
+                <p className="text-base text-slate-700 leading-relaxed">
                   {result.summary}
                 </p>
 
-                <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       {t.correctedTitle}
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-3">
                       <button
                         type="button"
                         onClick={handleSpeakCorrected}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline cursor-pointer"
                       >
-                        <Volume2 className="w-3.5 h-3.5" />
+                        <Volume2 className="w-4 h-4" />
                         <span>{t.listen}</span>
                       </button>
                       <button
                         type="button"
                         onClick={handleCopy}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-800"
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
                       >
                         {copied ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <Check className="w-4 h-4 text-emerald-700" />
                         ) : (
-                          <Copy className="w-3.5 h-3.5" />
+                          <Copy className="w-4 h-4" />
                         )}
                         <span>{copied ? t.copied : t.copy}</span>
                       </button>
                     </div>
                   </div>
-                  <p className="text-sm font-medium text-slate-900">
+                  <p className="text-base sm:text-lg font-semibold text-slate-900 leading-relaxed">
                     {result.correctedText}
                   </p>
                 </div>
 
                 {result.grammarNotes.length > 0 && (
-                  <div className="space-y-1.5">
-                    <h3 className="text-sm font-bold text-slate-900">
+                  <div className="space-y-2">
+                    <h3 className="text-base font-bold text-slate-900">
                       {t.grammarTitle}
                     </h3>
-                    <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm text-slate-600">
+                    <ul className="list-disc pl-5 space-y-1.5 text-base text-slate-700">
                       {result.grammarNotes.map((note, idx) => (
                         <li key={idx}>{note}</li>
                       ))}
@@ -374,11 +392,11 @@ export default function AnalysisPage() {
                 )}
 
                 {result.vocabularyNotes.length > 0 && (
-                  <div className="space-y-1.5">
-                    <h3 className="text-sm font-bold text-slate-900">
+                  <div className="space-y-2">
+                    <h3 className="text-base font-bold text-slate-900">
                       {t.vocabularyTitle}
                     </h3>
-                    <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm text-slate-600">
+                    <ul className="list-disc pl-5 space-y-1.5 text-base text-slate-700">
                       {result.vocabularyNotes.map((note, idx) => (
                         <li key={idx}>{note}</li>
                       ))}
@@ -387,11 +405,11 @@ export default function AnalysisPage() {
                 )}
 
                 {result.pronunciationTips.length > 0 && (
-                  <div className="space-y-1.5">
-                    <h3 className="text-sm font-bold text-slate-900">
+                  <div className="space-y-2">
+                    <h3 className="text-base font-bold text-slate-900">
                       {t.pronunciationTitle}
                     </h3>
-                    <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm text-slate-600">
+                    <ul className="list-disc pl-5 space-y-1.5 text-base text-slate-700">
                       {result.pronunciationTips.map((tip, idx) => (
                         <li key={idx}>{tip}</li>
                       ))}
@@ -400,26 +418,25 @@ export default function AnalysisPage() {
                 )}
 
                 {result.recommendedCourse && (
-                  <div className="rounded-xl bg-blue-50/70 border border-blue-200 p-4 space-y-2">
-                    <div className="flex items-center gap-2 text-blue-700 text-xs font-bold uppercase tracking-wide">
-                      <Sparkles className="w-4 h-4" />
-                      <span>{t.recommendedTitle}</span>
-                    </div>
-                    <p className="font-bold text-slate-900 text-sm">
+                  <div className="rounded-xl bg-blue-50 border border-blue-200 p-5 space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wider text-blue-800">
+                      {t.recommendedTitle}
+                    </p>
+                    <p className="font-bold text-slate-900 text-lg">
                       {locale === 'en'
                         ? result.recommendedCourse.titleEn
                         : result.recommendedCourse.titleEs}
                     </p>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
                       {result.recommendationReason}
                     </p>
                     <Link
                       href={`/courses/${result.recommendedCourse.id}`}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 pt-1"
+                      className="inline-flex items-center gap-2 text-base font-semibold text-blue-800 hover:underline pt-1"
                     >
-                      <BookOpen className="w-3.5 h-3.5" />
+                      <BookOpen className="w-4 h-4" />
                       <span>{t.openCourse}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <ArrowRight className="w-4 h-4" />
                     </Link>
                   </div>
                 )}

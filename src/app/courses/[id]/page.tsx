@@ -1,401 +1,446 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   ArrowLeft,
-  CheckCircle2,
-  Circle,
   BookOpen,
-  Award,
+  CheckCircle2,
+  Clock,
   Loader2,
-  ArrowRight,
+  Lock,
+  PlayCircle,
+  Trophy,
 } from 'lucide-react';
-import { DashboardShell } from '@/components/DashboardShell';
 import { useAuth } from '@/context/AuthContext';
+import { DashboardShell } from '@/components/DashboardShell';
+import { InteractiveLessonPlayer } from '@/components/InteractiveLessonPlayer';
 import { getCourseById } from '@/data/courses';
 import {
-  completeLessonWithStreak,
+  enrollInCourse,
   getCourseProgress,
+  isLessonUnlocked,
+  submitLessonAttempt,
 } from '@/lib/learningService';
-import { CourseProgress } from '@/types/linglob';
+import {
+  CourseProgress,
+  PASSING_SCORE_PERCENT,
+} from '@/types/linglob';
+
+const COPY = {
+  es: {
+    backToCourses: 'Volver a Cursos',
+    notFoundTitle: 'Curso no encontrado',
+    notFoundDesc: 'El curso que buscas no existe o fue movido.',
+    englishLabel: 'Inglés',
+    frenchLabel: 'Francés',
+    beginnerLabel: 'Nivel Principiante (A1)',
+    intermediateLabel: 'Nivel Intermedio (B1)',
+    hoursWord: 'horas estimadas',
+    progressTitle: 'Tu registro académico en este curso',
+    completionLabel: 'Avance del curso',
+    averageLabel: 'Promedio de notas',
+    approvedLabel: 'Lecciones aprobadas',
+    statusCompleted: 'Curso Completado',
+    statusInProgress: 'En Progreso',
+    syllabusTitle: 'Contenido secuencial del curso',
+    syllabusRule: `Cada lección se desbloquea al aprobar la anterior con al menos ${PASSING_SCORE_PERCENT}%.`,
+    passedBadge: 'Aprobada',
+    availableBadge: 'Disponible',
+    lockedBadge: 'Bloqueada',
+    bestScore: 'Mejor nota',
+    attemptsWord: 'intentos',
+    lastAttempt: 'Último intento',
+    lockedMessage:
+      'Debes aprobar la lección anterior para desbloquear esta sección.',
+  },
+  en: {
+    backToCourses: 'Back to Courses',
+    notFoundTitle: 'Course not found',
+    notFoundDesc: 'The course you are looking for does not exist or was moved.',
+    englishLabel: 'English',
+    frenchLabel: 'French',
+    beginnerLabel: 'Beginner Level (A1)',
+    intermediateLabel: 'Intermediate Level (B1)',
+    hoursWord: 'estimated hours',
+    progressTitle: 'Your academic record in this course',
+    completionLabel: 'Course progress',
+    averageLabel: 'Average grade',
+    approvedLabel: 'Lessons passed',
+    statusCompleted: 'Course Completed',
+    statusInProgress: 'In Progress',
+    syllabusTitle: 'Sequential course syllabus',
+    syllabusRule: `Each lesson unlocks once you pass the previous one with at least ${PASSING_SCORE_PERCENT}%.`,
+    passedBadge: 'Passed',
+    availableBadge: 'Available',
+    lockedBadge: 'Locked',
+    bestScore: 'Best grade',
+    attemptsWord: 'attempts',
+    lastAttempt: 'Last attempt',
+    lockedMessage:
+      'You must pass the previous lesson to unlock this section.',
+  },
+};
 
 function CourseDetailContent() {
   const params = useParams<{ id: string }>();
-  const courseId = params?.id ?? '';
-  const course = getCourseById(courseId);
+  const courseId = Array.isArray(params?.id) ? params.id[0] : params?.id;
+  const course = courseId ? getCourseById(courseId) : undefined;
 
   const { firebaseUser, locale, refreshProfile } = useAuth();
+  const t = COPY[locale];
 
   const [progress, setProgress] = useState<CourseProgress | null>(null);
-  const [activeLessonIndex, setActiveLessonIndex] = useState(0);
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
-  const [checkedExercises, setCheckedExercises] = useState<Record<string, boolean>>({});
-  const [savingLesson, setSavingLesson] = useState(false);
-  const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+  const [loadingProgress, setLoadingProgress] = useState(true);
+  const [activeLessonId, setActiveLessonId] = useState<string>('');
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      if (!firebaseUser || !course) return;
-      const currentProgress = await getCourseProgress(firebaseUser.uid, course.id);
-      if (active) setProgress(currentProgress);
+  const loadProgress = useCallback(async () => {
+    if (!firebaseUser || !course) return;
+    setLoadingProgress(true);
+    try {
+      await enrollInCourse(firebaseUser.uid, course.id);
+      const data = await getCourseProgress(firebaseUser.uid, course.id);
+      setProgress(data);
+
+      const sortedLessons = [...course.lessons].sort(
+        (a, b) => a.order - b.order
+      );
+      const firstPendingUnlocked =
+        sortedLessons.find(
+          (lesson) =>
+            isLessonUnlocked(course, lesson.id, data) &&
+            !(data?.completedLessonIds ?? []).includes(lesson.id)
+        ) ?? sortedLessons[0];
+
+      setActiveLessonId((prev) => prev || firstPendingUnlocked?.id || '');
+    } catch (err) {
+      console.error('Error al cargar progreso del curso:', err);
+    } finally {
+      setLoadingProgress(false);
     }
-    load();
-    return () => {
-      active = false;
-    };
   }, [firebaseUser, course]);
 
-  const isEs = locale === 'es';
+  useEffect(() => {
+    loadProgress();
+  }, [loadProgress]);
 
   if (!course) {
     return (
       <DashboardShell>
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
-          <h1 className="text-lg font-bold text-slate-900">
-            {isEs ? 'Curso no encontrado' : 'Course not found'}
+        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-4">
+          <h1 className="text-2xl font-bold text-slate-900">
+            {t.notFoundTitle}
           </h1>
+          <p className="text-base text-slate-600">{t.notFoundDesc}</p>
           <Link
             href="/courses"
-            className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#6495ED] hover:underline"
+            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 text-white px-5 py-2.5 text-sm font-semibold"
           >
-            <ArrowLeft className="h-4 w-4" />
-            {isEs ? 'Volver a Cursos' : 'Back to Courses'}
+            <ArrowLeft className="w-4 h-4" />
+            <span>{t.backToCourses}</span>
           </Link>
         </div>
       </DashboardShell>
     );
   }
 
-  const activeLesson = course.lessons[activeLessonIndex];
-  const completedIds = progress?.completedLessonIds ?? [];
-  const isLessonCompleted = completedIds.includes(activeLesson.id);
-  const isCourseCompleted = progress?.status === 'completed';
+  const sortedLessons = [...course.lessons].sort((a, b) => a.order - b.order);
+  const activeLesson =
+    sortedLessons.find((l) => l.id === activeLessonId) ?? sortedLessons[0];
+  const activeIndex = sortedLessons.findIndex(
+    (l) => l.id === activeLesson.id
+  );
+  const nextLesson =
+    activeIndex >= 0 && activeIndex + 1 < sortedLessons.length
+      ? sortedLessons[activeIndex + 1]
+      : null;
+
+  const completedCount = progress?.completedLessonIds.length ?? 0;
   const progressPercent = progress?.progressPercent ?? 0;
+  const averageScore = progress?.averageScore ?? 0;
+  const isCourseCompleted = progress?.status === 'completed';
 
-  const handleSelectOption = (exerciseId: string, optionIndex: number) => {
-    setSelectedAnswers((prev) => ({ ...prev, [exerciseId]: optionIndex }));
-    setCheckedExercises((prev) => ({ ...prev, [exerciseId]: true }));
-  };
-
-  const handleCompleteLesson = async () => {
-    if (!firebaseUser) return;
-    setSavingLesson(true);
-    setFeedbackBanner(null);
-
-    try {
-      const updated = await completeLessonWithStreak(
-        firebaseUser.uid,
-        course,
-        activeLesson.id
-      );
-      setProgress(updated);
-      await refreshProfile();
-
-      if (updated.status === 'completed') {
-        setFeedbackBanner(
-          isEs
-            ? '¡Felicidades! Completaste todas las lecciones y cerraste el curso como Completado.'
-            : 'Congratulations! You finished all lessons and completed this course.'
-        );
-      } else {
-        setFeedbackBanner(
-          isEs
-            ? '¡Lección completada! Tu progreso y racha diaria se guardaron en Firestore.'
-            : 'Lesson completed! Your progress and daily streak were saved.'
-        );
-      }
-    } catch (error) {
-      console.error('Error al completar lección:', error);
-    } finally {
-      setSavingLesson(false);
+  const handleCompleteAttempt = async (scorePercent: number) => {
+    if (!firebaseUser) {
+      throw new Error('Sesión no activa');
     }
+
+    const result = await submitLessonAttempt(
+      firebaseUser.uid,
+      course,
+      activeLesson.id,
+      scorePercent
+    );
+    setProgress(result.progress);
+    await refreshProfile();
+
+    return {
+      lessonResult: result.lessonResult,
+      passedNow: result.passedNow,
+    };
   };
 
-  const handleSelectLesson = (index: number) => {
-    setActiveLessonIndex(index);
-    setFeedbackBanner(null);
+  const handleSelectLesson = (lessonId: string) => {
+    const unlocked = isLessonUnlocked(course, lessonId, progress);
+    if (!unlocked) {
+      setLockNotice(t.lockedMessage);
+      return;
+    }
+    setLockNotice(null);
+    setActiveLessonId(lessonId);
   };
 
   return (
     <DashboardShell>
-      {/* Enlace superior de regreso */}
-      <div className="mb-4">
-        <Link
-          href="/courses"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-[#6495ED]"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>{isEs ? 'Volver a todos los cursos' : 'Back to all courses'}</span>
-        </Link>
-      </div>
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            href="/courses"
+            className="inline-flex items-center gap-2 text-sm sm:text-base font-semibold text-slate-600 hover:text-slate-900 transition"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{t.backToCourses}</span>
+          </Link>
 
-      {/* Cabecera del curso con progreso real */}
-      <div className="rounded-xl border border-slate-200 bg-white p-6 mb-6 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="rounded bg-blue-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-[#6495ED]">
-                {course.language === 'english' ? 'English' : 'Français'}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-bold ${
+              isCourseCompleted
+                ? 'bg-emerald-100 text-emerald-800'
+                : 'bg-blue-100 text-blue-800'
+            }`}
+          >
+            {isCourseCompleted ? (
+              <Trophy className="w-4 h-4" />
+            ) : (
+              <BookOpen className="w-4 h-4" />
+            )}
+            <span>
+              {isCourseCompleted ? t.statusCompleted : t.statusInProgress}
+            </span>
+          </span>
+        </div>
+
+        {/* Encabezado académico del curso y resumen tangible del avance */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-xs space-y-6">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-bold uppercase tracking-wider text-blue-700">
+              <span>
+                {course.language === 'french' ? t.frenchLabel : t.englishLabel}
               </span>
-              {isCourseCompleted ? (
-                <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-700">
-                  <Award className="h-3 w-3" />
-                  {isEs ? 'Curso Completado' : 'Course Completed'}
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-600">
+                {course.level === 'intermediate'
+                  ? t.intermediateLabel
+                  : t.beginnerLabel}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="inline-flex items-center gap-1 text-slate-500 font-medium normal-case">
+                <Clock className="w-4 h-4" />
+                <span>
+                  {course.estimatedHours} {t.hoursWord}
                 </span>
-              ) : (
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-600">
-                  {isEs ? 'En progreso' : 'In progress'}
-                </span>
-              )}
+              </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
               {course.title[locale]}
             </h1>
+            <p className="text-base text-slate-600 max-w-3xl leading-relaxed">
+              {course.description[locale]}
+            </p>
           </div>
 
-          <div className="sm:w-56">
-            <div className="flex justify-between text-xs mb-1">
-              <span className="text-slate-500">
-                {completedIds.length}/{course.lessons.length} {isEs ? 'lecciones' : 'lessons'}
-              </span>
-              <span className="font-bold text-slate-900">{progressPercent}%</span>
-            </div>
-            <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  isCourseCompleted ? 'bg-emerald-500' : 'bg-[#6495ED]'
-                }`}
-                style={{ width: `${progressPercent}%` }}
-              />
+          <div className="pt-5 border-t border-slate-100">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+              {t.progressTitle}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+                <div className="flex items-center justify-between text-sm font-semibold text-slate-600">
+                  <span>{t.completionLabel}</span>
+                  <span className="text-slate-900 font-bold">
+                    {progressPercent}%
+                  </span>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      isCourseCompleted ? 'bg-emerald-600' : 'bg-blue-700'
+                    }`}
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+                <p className="text-sm font-semibold text-slate-600">
+                  {t.averageLabel}
+                </p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">
+                  {averageScore > 0 ? `${averageScore}%` : '—'}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+                <p className="text-sm font-semibold text-slate-600">
+                  {t.approvedLabel}
+                </p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">
+                  {completedCount} / {sortedLessons.length}
+                </p>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Contenido en 2 columnas */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Lista de lecciones */}
-        <aside className="rounded-xl border border-slate-200 bg-white p-4 h-fit">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 px-2">
-            {isEs ? 'Contenido del curso' : 'Course Curriculum'}
-          </h2>
-          <div className="space-y-1.5">
-            {course.lessons.map((lesson, idx) => {
-              const done = completedIds.includes(lesson.id);
-              const isActive = idx === activeLessonIndex;
+        {loadingProgress ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-12 flex items-center justify-center">
+            <Loader2 className="w-8 h-8 animate-spin text-blue-700" />
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Barra lateral de temario secuencial con candados y notas reales */}
+            <aside className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  {t.syllabusTitle}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                  {t.syllabusRule}
+                </p>
+              </div>
 
-              return (
-                <button
-                  key={lesson.id}
-                  type="button"
-                  onClick={() => handleSelectLesson(idx)}
-                  className={`w-full flex items-start gap-2.5 rounded-lg p-3 text-left transition cursor-pointer ${
-                    isActive
-                      ? 'bg-blue-50/70 border border-[#6495ED]/60'
-                      : 'hover:bg-slate-50 border border-transparent'
-                  }`}
-                >
-                  {done ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-500 mt-0.5 shrink-0" />
-                  ) : (
-                    <Circle className="h-4 w-4 text-slate-300 mt-0.5 shrink-0" />
-                  )}
-                  <div>
-                    <p className="text-[11px] font-semibold text-slate-400">
-                      {isEs ? `Lección ${lesson.order}` : `Lesson ${lesson.order}`}
-                    </p>
-                    <p
-                      className={`text-xs font-medium ${
-                        isActive ? 'text-slate-900' : 'text-slate-700'
+              {lockNotice && (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs sm:text-sm text-amber-900 flex items-start gap-2">
+                  <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                  <span>{lockNotice}</span>
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                {sortedLessons.map((lesson) => {
+                  const unlocked = isLessonUnlocked(
+                    course,
+                    lesson.id,
+                    progress
+                  );
+                  const passed =
+                    progress?.completedLessonIds.includes(lesson.id) ?? false;
+                  const resultRecord = progress?.lessonResults?.[lesson.id];
+                  const isActive = lesson.id === activeLesson.id;
+
+                  return (
+                    <button
+                      key={lesson.id}
+                      type="button"
+                      onClick={() => handleSelectLesson(lesson.id)}
+                      className={`w-full text-left rounded-xl border p-4 transition cursor-pointer ${
+                        isActive
+                          ? 'border-blue-700 bg-blue-50/70 ring-1 ring-blue-700/20'
+                          : unlocked
+                          ? 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                          : 'border-slate-200 bg-slate-50/80 text-slate-400 cursor-not-allowed'
                       }`}
                     >
-                      {lesson.title[locale]}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          {passed ? (
+                            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                          ) : unlocked ? (
+                            <PlayCircle className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" />
+                          ) : (
+                            <Lock className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                              {locale === 'es'
+                                ? `Lección ${lesson.order}`
+                                : `Lesson ${lesson.order}`}
+                            </p>
+                            <p
+                              className={`text-sm sm:text-base font-bold leading-snug mt-0.5 ${
+                                unlocked ? 'text-slate-900' : 'text-slate-500'
+                              }`}
+                            >
+                              {lesson.title[locale]}
+                            </p>
+                          </div>
+                        </div>
 
-        {/* Área principal de estudio y ejercicios */}
-        <section className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-6 space-y-6">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#6495ED] mb-1">
-              <BookOpen className="h-4 w-4" />
-              <span>
-                {isEs
-                  ? `Lección ${activeLesson.order} de ${course.lessons.length}`
-                  : `Lesson ${activeLesson.order} of ${course.lessons.length}`}
-              </span>
-            </div>
-            <h2 className="text-xl font-bold text-slate-900">
-              {activeLesson.title[locale]}
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {activeLesson.summary[locale]}
-            </p>
-          </div>
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded shrink-0 ${
+                            passed
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : unlocked
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {passed
+                            ? t.passedBadge
+                            : unlocked
+                            ? t.availableBadge
+                            : t.lockedBadge}
+                        </span>
+                      </div>
 
-          <div className="rounded-lg bg-slate-50 border border-slate-200 p-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-              {isEs ? 'Explicación clave' : 'Key Explanation'}
-            </h3>
-            <p className="text-sm leading-relaxed text-slate-700">
-              {activeLesson.content[locale]}
-            </p>
-          </div>
+                      {resultRecord && (
+                        <div className="mt-2.5 pt-2 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                          <span>
+                            {resultRecord.passed
+                              ? `${t.bestScore}: `
+                              : `${t.lastAttempt}: `}
+                            <strong className="text-slate-900">
+                              {resultRecord.passed
+                                ? resultRecord.bestScore
+                                : resultRecord.lastScore}
+                              %
+                            </strong>
+                          </span>
+                          <span>
+                            {resultRecord.attempts} {t.attemptsWord}
+                          </span>
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
 
-          {/* Ejemplos prácticos */}
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-3">
-              {isEs ? 'Ejemplos en contexto' : 'Examples in Context'}
-            </h3>
-            <div className="space-y-2.5">
-              {activeLesson.examples.map((ex, i) => (
-                <div
-                  key={i}
-                  className="rounded-lg border border-slate-200 px-4 py-3 bg-white"
-                >
-                  <p className="text-sm font-semibold text-slate-900">{ex.phrase}</p>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {ex.translation[locale]}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Ejercicios interactivos */}
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-3">
-              {isEs ? 'Práctica rápida' : 'Quick Practice'}
-            </h3>
-            <div className="space-y-4">
-              {activeLesson.exercises.map((exercise, exIndex) => {
-                const selected = selectedAnswers[exercise.id];
-                const isChecked = checkedExercises[exercise.id];
-                const isCorrect = selected === exercise.correctAnswerIndex;
-
-                return (
-                  <div
-                    key={exercise.id}
-                    className="rounded-lg border border-slate-200 p-4 bg-slate-50/50"
-                  >
-                    <p className="text-sm font-medium text-slate-900 mb-3">
-                      {exIndex + 1}. {exercise.question[locale]}
-                    </p>
-                    <div className="space-y-2">
-                      {exercise.options[locale].map((option, optIdx) => {
-                        const chosen = selected === optIdx;
-                        const rightOption = optIdx === exercise.correctAnswerIndex;
-
-                        let btnStyle =
-                          'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
-                        if (isChecked && chosen && isCorrect) {
-                          btnStyle =
-                            'border-emerald-400 bg-emerald-50 text-emerald-800 font-medium';
-                        } else if (isChecked && chosen && !isCorrect) {
-                          btnStyle =
-                            'border-red-300 bg-red-50 text-red-700 font-medium';
-                        } else if (isChecked && rightOption) {
-                          btnStyle =
-                            'border-emerald-300 bg-emerald-50/60 text-emerald-800';
-                        }
-
-                        return (
-                          <button
-                            key={optIdx}
-                            type="button"
-                            onClick={() => handleSelectOption(exercise.id, optIdx)}
-                            className={`w-full text-left rounded-md border px-3.5 py-2 text-xs transition cursor-pointer ${btnStyle}`}
-                          >
-                            {option}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {isChecked && (
-                      <p
-                        className={`mt-2.5 text-xs ${
-                          isCorrect ? 'text-emerald-700' : 'text-amber-700'
-                        }`}
-                      >
-                        {isCorrect
-                          ? isEs
-                            ? '✓ ¡Correcto! '
-                            : '✓ Correct! '
-                          : isEs
-                          ? '✕ Casi: '
-                          : '✕ Not quite: '}
-                        {exercise.explanation[locale]}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
+            {/* Área principal: Reproductor de la lección activa */}
+            <div className="lg:col-span-8">
+              <InteractiveLessonPlayer
+                key={activeLesson.id}
+                lesson={activeLesson}
+                courseLanguage={course.language}
+                locale={locale}
+                previousResult={progress?.lessonResults?.[activeLesson.id]}
+                hasNextLesson={Boolean(nextLesson)}
+                onCompleteAttempt={handleCompleteAttempt}
+                onGoToNextLesson={() => {
+                  if (nextLesson) {
+                    setLockNotice(null);
+                    setActiveLessonId(nextLesson.id);
+                  }
+                }}
+              />
             </div>
           </div>
-
-          {feedbackBanner && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
-              {feedbackBanner}
-            </div>
-          )}
-
-          {/* Botones inferiores */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={handleCompleteLesson}
-              disabled={savingLesson}
-              className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-xs font-semibold text-white transition cursor-pointer ${
-                isLessonCompleted
-                  ? 'bg-emerald-600 hover:bg-emerald-700'
-                  : 'bg-[#6495ED] hover:bg-[#5282dc]'
-              }`}
-            >
-              {savingLesson ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4" />
-              )}
-              {isLessonCompleted
-                ? isEs
-                  ? 'Lección completada ✓'
-                  : 'Lesson completed ✓'
-                : isEs
-                ? 'Completar Lección y Guardar Progreso'
-                : 'Complete Lesson & Save Progress'}
-            </button>
-
-            {activeLessonIndex < course.lessons.length - 1 && (
-              <button
-                type="button"
-                onClick={() => handleSelectLesson(activeLessonIndex + 1)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-              >
-                <span>{isEs ? 'Siguiente Lección' : 'Next Lesson'}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        </section>
+        )}
       </div>
     </DashboardShell>
   );
-  
 }
+
 export default function CourseDetailPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#fafbfc]">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#6495ED] border-t-transparent" />
+        <div className="min-h-screen flex items-center justify-center bg-slate-50">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-700 border-t-transparent" />
         </div>
       }
     >
